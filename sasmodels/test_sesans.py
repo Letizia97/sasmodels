@@ -143,11 +143,20 @@ def load(measurement):
 
 
 def make_calculator(measurement, transform):
-    """DirectModel for *measurement* using *transform* (a key in SESANS_TRANSFORMS),
-    exercising the full SasView path."""
+    """DirectModel for *measurement* using *transform* (a string key in
+    SESANS_TRANSFORMS, or a transform class), exercising the full SasView path."""
+    from .direct_model import SESANS_TRANSFORMS
     data = load(measurement)
-    data.sesans_transform = transform
-    return DirectModel(data, load_model(measurement.model_name))
+    if isinstance(transform, str):
+        data.sesans_transform = transform
+        return DirectModel(data, load_model(measurement.model_name))
+    _key = "__compare_tmp__"
+    SESANS_TRANSFORMS[_key] = transform
+    data.sesans_transform = _key
+    try:
+        return DirectModel(data, load_model(measurement.model_name))
+    finally:
+        SESANS_TRANSFORMS.pop(_key, None)
 
 
 def reference_polarisation(measurement, n_linear=200001, n_log=200001):

@@ -228,7 +228,7 @@ class LibhankelSesansTransform:
     q_calc = None   # type: np.ndarray
 
     #: libhankel strategy name; override on a subclass.
-    strategy_name = "FFT_log"   # type: str
+    strategy_name = "FFTLog"   # type: str
 
     #: libhankel strategy parameters; override on a subclass.
     strategy_params = {}  # type: dict

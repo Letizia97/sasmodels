@@ -1,0 +1,57 @@
+\relax 
+\citation{sasfit}
+\citation{libhankel}
+\citation{sasview}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Motivation for the project}{1}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2}LibHankel current status}{1}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Hankel transform implementations}{1}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Testing}{1}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Continuous integration and deployment}{1}{}\protected@file@percent }
+\citation{guptasarma1997}
+\citation{guptasarma1997}
+\citation{key2012}
+\citation{key2012}
+\citation{key2012}
+\citation{anderson1979}
+\citation{key2012}
+\citation{chave1983}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.4}Documentation}{2}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.5}Jupyter notebooks}{2}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.6}Installation}{2}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Hankel transform strategies}{2}{}\protected@file@percent }
+\newlabel{hankel-strategies}{{3}{2}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}DHT -- Digital Linear Filters (fixed nodes, non-adaptive)}{2}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}QWE -- Quadrature With Extrapolation (adaptive)}{2}{}\protected@file@percent }
+\newlabel{QWE-strategies}{{3.2}{2}}
+\citation{ogata2005}
+\citation{ooura1991}
+\citation{hamilton2000}
+\citation{hamilton2000}
+\citation{key2012}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}DE -- Double-Exponential (tanh--sinh) Quadrature}{3}{}\protected@file@percent }
+\newlabel{DE-strategies}{{3.3}{3}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}FFTLog -- Fast Fourier Transform on a Logarithmic Grid}{3}{}\protected@file@percent }
+\newlabel{sec:fftlog}{{3.4}{3}}
+\@writefile{toc}{\contentsline {section}{\numberline {4}Results against SASView's SesansTransform}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}The original implementation: \texttt  {SesansTransform}}{3}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Digital Hankel filter: \texttt  {DHTSesansTransform}}{4}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}Integration via LibHankel: \texttt  {LibhankelSesansTransform}}{4}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.4}Summary comparison}{4}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Comparison of SESANS transform implementations.}}{4}{}\protected@file@percent }
+\newlabel{tab:sesans}{{1}{4}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.5}Accuracy on measured data}{4}{}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Time per call (ms), median of 5 repeats. Colour: green $=$ fastest, red $=$ slowest (per row).}}{5}{}\protected@file@percent }
+\newlabel{tab:runtime}{{2}{5}}
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Error relative to brute-force trapezoid reference, as a fraction of $\qopname  \relax m{max}|P|$. Colour: green $=$ most accurate, red $=$ least accurate (per row).}}{5}{}\protected@file@percent }
+\newlabel{tab:accuracy}{{3}{5}}
+\@writefile{toc}{\contentsline {paragraph}{The DHT filter is faster and more accurate than the dense grid.}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Both libhankel strategies are more accurate than the dense grid and the DHT filter.}{5}{}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5}Summary and future work}{5}{}\protected@file@percent }
+\bibstyle{plain}
+\bibdata{refs}
+\@writefile{toc}{\contentsline {section}{\numberline {A}Appendix}{6}{}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Accuracy of each transform relative to a brute-force trapezoid reference, expressed as a fraction of $\qopname  \relax m{max}|P|$ (log scale). Numerical values are in Table\nobreakspace  {}3\hbox {}.}}{6}{}\protected@file@percent }
+\newlabel{fig:acc}{{1}{6}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Time per call for each transform, log scale. Numerical values are in Table\nobreakspace  {}2\hbox {}.}}{6}{}\protected@file@percent }
+\newlabel{fig:runtime}{{2}{6}}
+\gdef \@abspage@last{6}

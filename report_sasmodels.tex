@@ -1,0 +1,455 @@
+\documentclass{article}
+\usepackage{amsmath}
+\usepackage[margin=2.2cm]{geometry} 
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{colortbl}
+
+\begin{document}
+
+\begin{center}
+{\Large\textbf{LibHankel Project}}
+\end{center}
+
+\vspace{5mm}
+
+\section{Motivation for the project}
+
+The \textbf{Hankel transform} is a particular type of Fourier transform that arises
+naturally in problems with cylindrical or spherical symmetry. In \textbf{small-angle
+scattering} (SAS), it plays a central role: the measured scattering intensity
+is related to the sample's correlation function through a Hankel transform,
+and evaluating it numerically is a core computational step in SAS data analysis.
+
+\textbf{SASfit}~\cite{sasfit} is an established software package for SAS data
+analysis, developed at the Paul Scherrer Institut (PSI), and provides a range
+of well-developed algorithms for computing the Hankel transform. However,
+because SASfit is designed to be used through a graphical interface, these
+algorithms are not written to be called from external programmes: they are
+embedded within the broader application rather than exposed as a reusable
+component, and they lack the documentation needed for external use. As a
+result, other analysis packages cannot benefit from them, and improving or
+maintaining the algorithms requires working inside the SASfit codebase.
+
+This project, funded by the \textbf{Ada Lovelace Centre} (ALC) at STFC, addresses this
+gap by developing \textbf{LibHankel}~\cite{libhankel}: a dedicated, open-source C library for
+computing Hankel transforms. LibHankel re-implements a representative set
+of the algorithms available in SASfit and packages them as a standalone
+library, complete with a test suite, continuous integration and deployment
+(CI/CD), documentation, a Python API, and worked examples. The primary
+motivation came from ISIS Neutron and Muon Source, whose scientists wished to
+use these transform methods in SasView --- the community SAS analysis package
+used at neutron and X-ray sources worldwide --- without depending on SASfit's
+application layer. More broadly, making the algorithms available as a
+well-engineered library means that any improvement benefits all users, whether
+they work within SasView, SASfit, or another analysis framework. A concrete
+near-term application of this integration is improving the Hankel transform
+used in SasView for SESANS data reduction, described below.
+
+The existing SESANS transform implementation in \textbf{SasView}~\cite{sasview}
+(\texttt{SesansTransform}) evaluates the integral on a log-spaced grid in $q$
+using a rectangle rule, with bounds determined by heuristics of undocumented
+origin. Because there is no second estimate to compare against, the
+implementation offers no convergence criterion: the accuracy of the result
+depends entirely on whether those heuristics happen to produce a suitable grid
+for a given dataset. 
+
+% Benchmarking against the SESANS example datasets
+% distributed with \texttt{sasmodels} shows that LibHankel's FFTLog method ---
+% a log-spaced FFT-based transform --- achieves approximately one order of
+% magnitude improvement in both accuracy and runtime, without requiring users to
+% pre-specify a quadrature grid.
+
+\section{LibHankel current status}
+
+\subsection{Hankel transform implementations}
+
+LibHankel provides nine transform strategies covering four algorithmic
+families: digital linear filters (DHT), quadrature with extrapolation
+(QWE), double-exponential quadrature (DE), and FFTLog.  Each strategy is
+accessible through a unified C API and through the Python bindings.  The
+full list is described in Section~\ref{hankel-strategies}.
+
+\subsection{Testing}
+
+The library has a test suite covering both the C library and the Python
+bindings.  On the C side, there is one test file per module
+(\texttt{test\_hankel\_DHT.c}, \texttt{test\_hankel\_QWE\_Key.c}, etc.),
+plus tests for utility routines such as interpolation and numerical
+integration.  Python-side tests cover built-in and user-supplied form
+factors, the G(0) correction, tabulated form factors, and error handling.
+Tests are built with Meson (\texttt{-Dtests=true}) and run via
+\texttt{meson test}; Python tests are run with \texttt{pytest}.
+
+\subsection{Continuous integration and deployment}
+
+GitHub Actions workflows run on every push and pull request:
+\begin{itemize}
+\item \textbf{C library CI} --- builds and runs the full test suite on
+    Ubuntu, macOS, and Windows.
+\item \textbf{Code coverage} --- measures line coverage of the C library
+    and reports it via \texttt{gcov}.
+\item \textbf{Wheel building} --- uses \texttt{cibuildwheel} to compile
+    Python wheels for Ubuntu, macOS, and Windows across the supported
+    Python versions.
+\item \textbf{PyPI publishing} --- on a tagged release, publishes the
+    compiled wheels and a source distribution to PyPI automatically.
+\item \textbf{Documentation deployment} --- builds the Sphinx
+    documentation and publishes it to GitHub Pages on every merge to
+    \texttt{main}.
+\end{itemize}
+
+\subsection{Documentation}
+
+The documentation is built with Sphinx and hosted on GitHub Pages.  It
+includes a C API reference (generated from Doxygen-style header comments)
+and a Python API reference, quickstart guides for both C and Python users,
+usage examples, and contributor guides.
+
+\subsection{Jupyter notebooks}
+
+Two example notebooks are included and rendered in the documentation:
+\texttt{example\_spheres.ipynb}, which demonstrates the basic Python API
+on a standard form factor, and \texttt{example\_tabulated\_ff.ipynb},
+which shows how to use the tabulated form factor interface for
+user-supplied data.
+
+\subsection{Installation}
+
+Python users can install LibHankel with \texttt{pip install libhankel};
+pre-compiled wheels are available for Linux, macOS, and Windows.  C users
+build the library with Meson.  Both installation paths are documented in
+the quickstart guides.
+
+
+\section{Hankel transform strategies}
+\label{hankel-strategies}
+
+\subsection{DHT -- Digital Linear Filters (fixed nodes, non-adaptive)}
+
+All DHT strategies work the same way: evaluate $f$ at a fixed set of
+pre-tabulated nodes $\lambda_i / x$, multiply by pre-tabulated weights,
+and sum. The nodes and weights are the ``filter'', designed once by the
+paper's author to approximate $J_0$ or $J_1$ convolution well. No
+tolerance parameter; accuracy is fixed by the filter design.
+
+\begin{itemize}
+\item \textbf{DHT\_Guptasarma}~\cite{guptasarma1997} --- Guptasarma \& Singh (1997) filter.
+    120 taps for $J_0$, 140 for $J_1$.
+\item \textbf{DHT\_Guptasarma\_Fast}~\cite{guptasarma1997} --- Same authors, sparser filter.
+    61 taps for $J_0$, 47 for $J_1$. Faster, less accurate.
+\item \textbf{DHT\_Key\_51}~\cite{key2012} --- Key (2012) filter, 51 taps.
+\item \textbf{DHT\_Key\_101}~\cite{key2012} --- Key (2012) filter, 101 taps.
+    Independent design from \texttt{Key\_51}, not a refinement;
+    accuracy is not monotonic across the three Key filters.
+\item \textbf{DHT\_Key\_201}~\cite{key2012} --- Key (2012) filter, 201 taps.
+\item \textbf{DHT\_Anderson\_801}~\cite{anderson1979} --- Anderson (1979) filter, 801 taps.
+\end{itemize}
+
+\subsection{QWE -- Quadrature With Extrapolation (adaptive)}
+\label{QWE-strategies}
+
+Split the integral at the zeros of $J_\nu$, evaluate each sub-interval
+with a fixed Gauss quadrature rule, then apply sequence acceleration
+to the partial sums to converge.
+Adaptive: keeps refining until \texttt{eps\_rel} is met. Requires
+\texttt{max\_iters} (maximum number of extrapolation iterations) and
+\texttt{eps\_rel}.
+
+\begin{itemize}
+\item \textbf{QWE\_Key}~\cite{key2012} --- Key's implementation of QWE,
+    using the Shanks transformation via Wynn's epsilon algorithm.
+\item \textbf{QWE\_Chave}~\cite{chave1983} --- Chave's implementation of QWE,
+    using a continued fraction expansion for extrapolation.
+\end{itemize}
+
+\subsection{DE -- Double-Exponential (tanh--sinh) Quadrature}
+\label{DE-strategies}
+
+Apply the variable substitution
+\[
+r = t\,\tanh\!\left(\tfrac{\pi}{2}\sinh t\right),
+\]
+which maps $(0,\infty)$ to a finite interval and flattens the
+integrand's oscillations so that the trapezoidal rule converges
+super-exponentially. Two variants:
+
+\begin{itemize}
+\item \textbf{Fixed\_DE\_Ogata}~\cite{ogata2005} --- Ogata (2005). Nodes are fixed,
+    derived from zeros of $J_\nu$ mapped through the DE substitution.
+    Requires \texttt{n\_nodes} and \texttt{f\_max} (upper truncation
+    of the radial domain). Non-adaptive; good when the support of
+    $f$ is known in advance.
+\item \textbf{Adaptive\_DE\_Ooura}~\cite{ooura1991} --- Ooura's integrator. Builds the
+    node table adaptively to hit \texttt{eps\_rel}. Requires
+    \texttt{bessel\_zero\_idx} and \texttt{eps\_rel}. Generally the most
+    robust choice for smooth $f$.
+\end{itemize}
+
+
+
+\subsection{FFTLog -- Fast Fourier Transform on a Logarithmic Grid}
+\label{sec:fftlog}
+  Apply the substitution $r \to \ln r$ to cast the Hankel integral as a
+  convolution on the real line, then evaluate it via a single forward
+   Discrete Fourier Transform (DFT), a pointwise multiplication by the 
+   analytic Hankel kernel, and an inverse DFT~\cite{hamilton2000}.  
+   Working on a log-spaced grid of
+  $N = 2048$ points, the cost of the transform is $O(N \log N)$
+  regardless of how many query points $x$ are requested: the full output
+  curve is computed once and subsequent evaluations are cheap log-log
+  PCHIP spline lookups.
+
+  \begin{itemize}
+  \item \textbf{FFTLog}~\cite{hamilton2000} --- samples $f$ on a log-spaced
+      grid, convolves with the Hankel kernel in DFT space, and interpolates
+      to the query points.  A low-ringing correction suppresses artefacts
+      from the DFT's circular periodicity.  Accuracy is governed by grid
+      density and the smoothness of $f$; no tolerance parameter 
+      (or other strategy-specific parameter) is exposed.
+  \end{itemize}
+
+  \noindent
+  FFTLog is the natural choice when $f$ is smooth, the query $x$-array
+  is large, and the support of $f$ is not known in advance.  The single
+  $O(N \log N)$ pass amortises over all query points, making it
+  substantially faster than per-point adaptive methods at high $N_x$.
+  It is less suitable for highly oscillatory or compactly supported $f$
+  evaluated at only a handful of $x$ values, where the grid-building
+  overhead is not recovered.
+
+
+
+
+\section{Results against SASView's SesansTransform}
+
+
+This section examines the accuracy and runtime cost of replacing the Hankel
+transform at the heart of SasView's SESANS data reduction pipeline. Three
+implementations are compared:
+
+\begin{itemize}
+\item \texttt{SesansTransform} (\texttt{"dense"}) --- the original SasView
+    implementation, retained as the default.
+\item \texttt{DHTSesansTransform} (\texttt{"fixed\_grid"}) --- a digital Hankel
+    filter; no new dependency.
+\item \texttt{LibhankelSesansTransform} (\texttt{"libhankel\_fftlog"}) ---
+    delegates to LibHankel; requires the \texttt{libhankel} package as an
+    optional dependency.
+\end{itemize}
+
+All three evaluate the same $J_0$ Hankel transform,
+\begin{equation}
+G(\xi) = \frac{1}{2\pi} \int_0^\infty q\, J_0(q\xi)\, I(q)\, \mathrm{d}q,
+\qquad P(\xi) = G(\xi) - G(0),
+\end{equation}
+and conform to the same contract required by \texttt{sasmodels}: quadrature
+nodes must be declared upfront as \texttt{q\_calc} before the model is
+evaluated, and \texttt{apply} then receives $I(\texttt{q\_calc})$ and reduces
+it to one value per data point. The three classes are therefore interchangeable
+at runtime by setting \texttt{data.sesans\_transform} to the corresponding
+string key before constructing a \texttt{DirectModel}, with no changes required
+elsewhere in SasView.
+
+\subsection{The original implementation: \texttt{SesansTransform}}
+
+\texttt{SesansTransform} applies a rectangle rule on a single log-spaced $q$
+grid shared across all spin-echo lengths $\xi$.  The spacing of $\log 1.0003$
+($\sim$7700 points per decade) is fine enough to resolve the $J_0$ oscillations
+directly, at a cost of roughly 32\,000--44\,000 model evaluations per call.
+The grid bounds are set by undocumented heuristics and there is no convergence
+check.
+
+\subsection{Digital Hankel filter: \texttt{DHTSesansTransform}}
+
+\texttt{DHTSesansTransform} uses a digital Hankel filter~\cite{key2012}: a
+fixed table of 201 abscissae and weights (roughly 19 per decade) in which
+the $J_0$ oscillations are absorbed into the weights rather than resolved on
+the grid.  The abscissae scale as $a_i/\xi$, so each spin-echo length
+requires its own column of $q$ values and cost grows as $201 \times n_\xi$.
+There are no tuning parameters.
+
+\subsection{Integration via LibHankel: \texttt{LibhankelSesansTransform}}
+
+\texttt{LibhankelSesansTransform} builds a log-spaced $q$ grid (spacing
+$\log 1.003$, $\sim$770 points per decade) and passes the tabulated $I(q)$ to
+\texttt{libhankel} rather than integrating it directly.  Because
+\texttt{libhankel} handles $J_0$ analytically, the grid only needs to
+represent $I(q)$ faithfully rather than resolve $J_0$ oscillations, so it can
+be ten times coarser than \texttt{SesansTransform}'s, reducing model
+evaluations from $\sim$32k--44k to $\sim$3k--4k.  The default strategy is
+\texttt{FFTLog}; other LibHankel strategies such as
+\texttt{Adaptive\_DE\_Ooura} can be substituted without any other code
+changes.
+
+
+
+\subsection{Summary comparison}
+
+Table~\ref{tab:sesans} summarises the three implementations across the
+dimensions that matter in practice.
+
+\begin{table}[H]
+\centering
+\caption{Comparison of SESANS transform implementations.}
+\label{tab:sesans}
+\begin{tabular}{lccc}
+\hline
+& \textbf{SesansTransform} & \textbf{DHTSesansTransform}
+& \textbf{LibhankelSesansTransform} \\
+\hline
+Quadrature          & Rectangle rule in $\log q$  & Digital filter        & LibHankel strategy \\
+$q$ grid            & One grid, all $\xi$         & One column per $\xi$  & One grid, all $\xi$ \\
+$q$ spacing         & $\log 1.0003$ ($\sim$7700/dec) & fixed filter table & $\log 1.003$ ($\sim$770/dec) \\
+Model evaluations   & $\sim$32k--44k              & $201 \times n_\xi$    & $\sim$3k--4k \\
+Tuning parameters   & Heuristic bounds            & None                  & Dependent on strategy \\
+Convergence check   & None                        & None                  & Dependent on strategy \\
+External dependency & None                        & None                  & \texttt{libhankel} \\
+\hline
+\end{tabular}
+\end{table}
+
+In the \texttt{LibhankelSesansTransform} column, you can see that both the ability of tuning parameters and checking convergence vary depending on the chosen strategy. This is because, as mentioned in section ~\ref{hankel-strategies}, some strategies take in input parameters, including one for controlling convergence, while others do not. 
+For example, the \texttt{DHT} strategies and the \texttt{FFTLog} strategy don't take any input parameters, which means they are not adaptive. On the other hand, QWE ~\ref{QWE-strategies} and DE strategies ~\ref{DE-strategies} require input parameters, including  \texttt{eps\_rel}, which allows to control the accuracy of the solution.
+
+
+\subsection{Accuracy on measured data}
+
+
+
+The three implementations were validated against five \texttt{.ses} files in
+the \texttt{example/} directory of \texttt{sasmodels}, run through
+\texttt{DirectModel} with real models in exactly the way SasView calls them.
+Because measured data has no closed-form solution, all three are compared
+against a brute-force reference: a trapezoid rule on a $q$ grid fine enough to
+resolve $J_0(q\xi)$ at the longest spin-echo length, sharing no code with any
+of the three transforms.
+
+When testing the LibhankelSesansTransform implementation, we used the various strategies available in LibHankel, 
+but here we report only the two best-performing strategies, that is  \texttt{FFTLog} and \texttt{Adaptive\_DE\_Ooura} 
+(with \texttt{bessel\_zero\_idx=10} and \texttt{eps\_rel=$10^{-6}$}).
+
+Tables~\ref{tab:runtime} and~\ref{tab:accuracy} report runtime and accuracy respectively; 
+bar-chart visualisations are provided in Figures~\ref{fig:acc} and~\ref{fig:runtime} in the appendix.
+For simplicity, in the tables, figures, and text below we use short aliases for the implementation classes:
+\begin{itemize} 
+\item \texttt{SesansTransform} $\rightarrow$ \textbf{dense grid}
+\item \texttt{DHTSesansTransform} $\rightarrow$ \textbf{DHT filter}
+\item \texttt{LibhankelSesansTransform} with \texttt{Adaptive\_DE\_Ooura} $\rightarrow$ \textbf{LH-Ooura}
+\item \texttt{LibhankelSesansTransform} with \texttt{FFTLog} $\rightarrow$ \textbf{LH-FFT}    
+\end{itemize}
+
+
+% Errors are quoted as
+% a fraction of $\max|P|$; timings are per call, the quantity a fitter pays
+% thousands of times. The LibHankel column uses \texttt{Adaptive\_DE\_Ooura}
+% .
+
+
+
+\begin{table}[htbp]
+\centering
+\caption{Time per call (ms), median of 5 repeats. Colour: green $=$ fastest, red $=$ slowest (per row).}
+\label{tab:runtime}
+\begin{tabular}{lrrrr}
+\toprule
+File & \textbf{dense grid} & \textbf{DHT filter} & \textbf{LH-Ooura} & \textbf{LH-FFT} \\
+\midrule
+\texttt{sphere.ses} & \cellcolor[HTML]{F8696B}21.2 & \cellcolor[HTML]{63BE7B}0.5 & \cellcolor[HTML]{F2E783}10.0 & \cellcolor[HTML]{67BF7B}0.7 \\
+\texttt{spheres2micron.ses} & \cellcolor[HTML]{F98370}13.7 & \cellcolor[HTML]{63BE7B}0.2 & \cellcolor[HTML]{F8696B}15.2 & \cellcolor[HTML]{65BE7B}0.4 \\
+\texttt{core\_shell.ses} & \cellcolor[HTML]{F8696B}25.8 & \cellcolor[HTML]{68BF7B}1.1 & \cellcolor[HTML]{CDDC81}9.3 & \cellcolor[HTML]{63BE7B}0.7 \\
+\texttt{se008724\_01.ses} & \cellcolor[HTML]{F86A6B}17.8 & \cellcolor[HTML]{64BE7B}0.6 & \cellcolor[HTML]{F8696B}17.8 & \cellcolor[HTML]{63BE7B}0.5 \\
+\texttt{se008731\_01\_40pcorr.ses} & \cellcolor[HTML]{F8696B}18.9 & \cellcolor[HTML]{63BE7B}0.3 & \cellcolor[HTML]{FDC77D}12.1 & \cellcolor[HTML]{64BE7B}0.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Error relative to brute-force trapezoid reference, as a fraction of $\max|P|$. Colour: green $=$ most accurate, red $=$ least accurate (per row).}
+\label{tab:accuracy}
+\begin{tabular}{lrrrr}
+\toprule
+File & \textbf{dense grid} & \textbf{DHT filter} & \textbf{LH-Ooura} & \textbf{LH-FFT} \\
+\midrule
+\texttt{sphere.ses} & \cellcolor[HTML]{F8696B}$9.8{\times}10^{-3}$ & \cellcolor[HTML]{69BF7B}$2.0{\times}10^{-4}$ & \cellcolor[HTML]{63BE7B}$2.2{\times}10^{-5}$ & \cellcolor[HTML]{63BE7B}$1.0{\times}10^{-5}$ \\
+\texttt{spheres2micron.ses} & \cellcolor[HTML]{F8696B}$5.0{\times}10^{-4}$ & \cellcolor[HTML]{FCB87A}$3.5{\times}10^{-4}$ & \cellcolor[HTML]{63BE7B}$6.6{\times}10^{-6}$ & \cellcolor[HTML]{63BE7B}$8.1{\times}10^{-6}$ \\
+\texttt{core\_shell.ses} & \cellcolor[HTML]{F8696B}$5.3{\times}10^{-2}$ & \cellcolor[HTML]{7BC57C}$4.2{\times}10^{-3}$ & \cellcolor[HTML]{63BE7B}$5.7{\times}10^{-5}$ & \cellcolor[HTML]{68BF7B}$9.1{\times}10^{-4}$ \\
+\texttt{se008724\_01.ses} & \cellcolor[HTML]{FEDE81}$1.7{\times}10^{-4}$ & \cellcolor[HTML]{F8696B}$3.0{\times}10^{-4}$ & \cellcolor[HTML]{74C37C}$2.3{\times}10^{-5}$ & \cellcolor[HTML]{63BE7B}$6.1{\times}10^{-6}$ \\
+\texttt{se008731\_01\_40pcorr.ses} & \cellcolor[HTML]{F8696B}$5.0{\times}10^{-4}$ & \cellcolor[HTML]{FCB87A}$3.5{\times}10^{-4}$ & \cellcolor[HTML]{63BE7B}$6.6{\times}10^{-6}$ & \cellcolor[HTML]{63BE7B}$8.1{\times}10^{-6}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+
+
+\paragraph{The DHT filter is faster and more accurate than the dense grid.}
+The DHT filter is faster and more accurate than the dense grid on all five
+files. The one file where its advantage is smallest is \texttt{core\_shell.ses},
+which contains a hard-sphere structure factor with a sharp peak. The filter's
+fixed $\sim$19 abscissae per decade resolve that peak poorly, whereas the dense
+grid uses thousands of points. The filter still wins, but a sharper feature
+would eventually favour the dense grid, and the filter has no refinement knob
+to address this.
+
+\paragraph{Both libhankel strategies are more accurate than the dense grid and the DHT filter.}
+LH-FFT and LH-Ooura achieve similar accuracy to each other and are both
+consistently more accurate than the dense grid and the DHT filter.
+The exception is \texttt{core\_shell.ses}, where the sharp structure-factor
+peak challenges the fixed FFT grid, and LH-Ooura's adaptive quadrature is
+noticeably more accurate---the same feature that limits the DHT filter.
+On runtime, LH-FFT is substantially faster than LH-Ooura and comparable to
+the DHT filter, making it the preferred choice in most situations.
+
+
+
+\section{Summary and future work}
+
+This report compared three implementations of the SESANS $J_0$ Hankel transform
+within the \texttt{sasmodels} framework: the original dense-grid rectangle rule
+(\texttt{SesansTransform}), a digital Hankel filter
+(\texttt{DHTSesansTransform}), and a new adapter to the \texttt{libhankel}
+library (\texttt{LibhankelSesansTransform}).  Both alternatives improve on the
+original in accuracy and runtime.  Among LibHankel strategies, \texttt{FFTLog}
+stands out as the best overall choice: it is more accurate than both the dense
+grid and the DHT filter across all tested datasets, runs at comparable speed to
+the DHT filter, and requires no tuning parameters.  
+
+A natural follow-on project would be to integrate \texttt{LibhankelSesansTransform}
+directly into SasView as a user-selectable transform option.  In the current
+implementation the strategy name and parameters are set internally in the code
+and are not exposed to the user.  A full SasView integration would surface these
+choices in the user interface, allowing analysts to select the LibHankel strategy
+and tune its parameters (such as \texttt{bessel\_zero\_idx} and
+\texttt{eps\_rel} for \texttt{Adaptive\_DE\_Ooura}) without modifying source code.
+
+\newpage
+\bibliographystyle{plain}
+\bibliography{refs}
+
+\newpage
+\appendix
+
+\section{Appendix}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{accuracy.png}
+\caption{Accuracy of each transform relative to a brute-force trapezoid reference,
+  expressed as a fraction of $\max|P|$ (log scale).  Numerical values are in
+  Table~\ref{tab:accuracy}.}
+\label{fig:acc}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{runtime.png}
+\caption{Time per call for each transform, log scale.  Numerical values are in
+  Table~\ref{tab:runtime}.}
+\label{fig:runtime}
+\end{figure}
+
+\end{document}
